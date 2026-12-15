@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Elevator — Hybrid Automaton Dashboard</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Cpath d='M16 5l6 7H10l6-7zm0 22l-6-7h12l-6 7z' fill='%233b82f6'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Smart Elevator</h1>
+      <p class="subtitle">5-Floor CPS · 3D Twin</p>
+    </div>
+
+    <div class="topbar-status">
+      <div class="stat-pill" title="Simulation Time">
+        <span class="label">t</span>
+        <strong class="mono" id="hud-time">0.0 s</strong>
+      </div>
+      <div class="state-pill" id="hud-state">IDLE</div>
+      <div class="conn-pill" id="ws-status" title="WebSocket Connection Status">● …</div>
+    </div>
+
+    <div class="topbar-controls">
+      <select id="mode-select" class="select-input select-nav" aria-label="Simulation mode" title="Simulation Mode">
+        <option value="realtime">Real-Time</option>
+        <option value="manual">Manual</option>
+      </select>
+
+      <select id="speed-select" class="select-input select-nav" aria-label="Simulation speed" title="Simulation Speed">
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+        <option value="5">5×</option>
+      </select>
+
+      <button type="button" class="btn btn-nav-outline" id="btn-step" title="Advance 0.1 s step">+0.1s</button>
+      <button type="button" class="btn btn-violet" id="btn-formal-modal" title="5-Tuple & Determinism">5-Tuple</button>
+      <button type="button" class="btn btn-nav-outline" id="btn-theme-toggle" title="Switch color theme" aria-label="Switch to Light Mode">Theme</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT PANEL (~42% width): Compact Full-Height 3D Elevator Visualization -->
+    <section class="left-panel" aria-label="3D Elevator Visualization">
+      <div class="viewport-wrap">
+        <div id="three-container"></div>
+
+        <!-- Top-Left Plant Status -->
+        <div class="viewport-top-left">
+          <div class="plant-pill">
+            <span class="plant-floor-badge mono" id="hud-floor-badge">F1</span>
+            <div class="plant-meta">
+              <strong id="hud-target-label">Target: None</strong>
+              <span id="hud-dir-label">Stationary</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top-Right Camera Controls (Iso / Front / Follow) -->
+        <div class="viewport-top-right">
+          <div class="cam-presets" role="group" aria-label="Camera presets">
+            <button type="button" class="chip-btn active" data-cam="iso" id="cam-iso">Iso</button>
+            <button type="button" class="chip-btn" data-cam="front" id="cam-front">Front</button>
+            <button type="button" class="chip-btn" data-cam="cabin" id="cam-cabin">Follow</button>
+          </div>
+        </div>
+
+        <!-- Emergency Overlay Banner on 3D View -->
+        <div class="viewport-emergency-banner hidden" id="viewport-emergency-banner" role="status">
+          <strong>EMERGENCY STOP ACTIVE</strong> — Cabin halted. Clear emergency or reset simulation to resume.
+        </div>
+
+        <!-- Bottom Elevator Telemetry HUD -->
+        <div class="viewport-hud">
+          <div><span>Position y(t)</span><strong class="mono" id="hud-y">0.00 m</strong></div>
+          <div><span>Door d(t)</span><strong class="mono" id="hud-d">0.00</strong></div>
+          <div><span>Dwell x(t)</span><strong class="mono" id="hud-x">0.0 s</strong></div>
+          <div><span>Waiting w(t)</span><strong class="mono" id="hud-w">0</strong></div>
+          <div><span>Velocity ẏ</span><strong class="mono" id="hud-ydot">0.0 m/s</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL (~58% width): Logically Ordered Control, Safety, Pipeline & Telemetry -->
+    <aside class="right-panel" aria-label="AI and Elevator Control Center">
+      <div class="emergency-alert hidden" id="telemetry-emergency-alert" role="alert">
+        <strong>Priority-1 Emergency Active</strong>
+        <span>Motion &amp; calls locked until cleared.</span>
+      </div>
+
+      <!-- 1. PRIORITY 1: FLOOR SELECTION & SCAN SERVING ORDER (F5 -> F1) -->
+      <section class="panel-card floors-section" aria-label="Floor Selection and Priority">
+        <div class="card-head">
+          <div class="card-head-text">
+            <div class="card-title-group">
+              <h2>1. Floor Selection &amp; Priority (SCAN)</h2>
+              <span class="badge badge-violet mono" id="scan-order-badge">Queue: Empty</span>
+            </div>
+            <span class="panel-note">Cabin destination &amp; hall calls ordered F5 → F1 with deterministic serving priority</span>
+          </div>
+          <div class="floor-legend" aria-label="Floor status legend">
+            <span class="legend-item"><i class="dot dot-current"></i>Here</span>
+            <span class="legend-item"><i class="dot dot-active"></i>Active</span>
+            <span class="legend-item"><i class="dot dot-queued"></i>Queued</span>
+            <span class="legend-item"><i class="dot dot-done"></i>Done</span>
+          </div>
+        </div>
+
+        <div class="floor-vertical-list" id="floor-matrix">
+          <!-- Populated dynamically vertically from F5 (top) to F1 (bottom) -->
+        </div>
+      </section>
+
+      <!-- 2. PRIORITY 2: SAFETY INVARIANTS (Continuous Runtime Protection) -->
+      <section class="panel-card invariants-section" aria-label="Safety Invariants">
+        <div class="card-head">
+          <div class="card-head-text">
+            <h2>2. Safety Invariants</h2>
+            <span class="panel-note">Enforced &amp; verified at every Δt = 0.1 s tick</span>
+          </div>
+        </div>
+
+        <div class="invariants-vertical-list">
+          <div class="inv-card ok" id="inv-1">
+            <span class="inv-dot"></span>
+            <div class="inv-text">
+              <strong>1. Door-Closed Motion</strong>
+              <small>Cabin moves only when doors are completely closed (ẏ ≠ 0 ⇒ d = 0)</small>
+            </div>
+            <span class="inv-status-pill" id="inv-status-1">SAFE</span>
+          </div>
+
+          <div class="inv-card ok" id="inv-2">
+            <span class="inv-dot"></span>
+            <div class="inv-text">
+              <strong>2. Floor Alignment</strong>
+              <small>Doors open only when aligned at a valid floor (d &gt; 0 ⇒ y ∈ {0, 3, 6, 9, 12})</small>
+            </div>
+            <span class="inv-status-pill" id="inv-status-2">SAFE</span>
+          </div>
+
+          <div class="inv-card ok" id="inv-3">
+            <span class="inv-dot"></span>
+            <div class="inv-text">
+              <strong>3. Overload Interlock</strong>
+              <small>Overload alarm inhibits cabin motion (overload ⇒ ẏ = 0)</small>
+            </div>
+            <span class="inv-status-pill" id="inv-status-3">SAFE</span>
+          </div>
+
+          <div class="inv-card ok" id="inv-4">
+            <span class="inv-dot"></span>
+            <div class="inv-text">
+              <strong>4. Shaft Bounds</strong>
+              <small>Cabin elevation remains strictly inside physical shaft (0 ≤ y ≤ 12 m)</small>
+            </div>
+            <span class="inv-status-pill" id="inv-status-4">SAFE</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. PRIORITY 3: SENSOR CONTROLS (Physical Inputs & Disturbances) -->
+      <section class="panel-card sensors-section" aria-label="Sensor Controls">
+        <div class="card-head">
+          <div class="card-head-text">
+            <h2>3. Sensor Controls</h2>
+            <span class="panel-note">Physical load hysteresis, door IR obstacle &amp; communication latency</span>
+          </div>
+        </div>
+
+        <div class="sensors-vertical-stack">
+          <div class="sensor-control">
+            <div class="sensor-top">
+              <label for="weight-slider">Cabin Weight Sensor (Hysteresis: 400 / 380 kg)</label>
+              <span class="badge badge-ok" id="overload-badge">0 kg · Normal</span>
+            </div>
+            <input type="range" id="weight-slider" min="0" max="500" step="10" value="0" />
+            <div class="quick-weights">
+              <button type="button" class="chip-btn" data-weight="0">0 kg</button>
+              <button type="button" class="chip-btn" data-weight="370">370 kg</button>
+              <button type="button" class="chip-btn" data-weight="390">390 kg (Band)</button>
+              <button type="button" class="chip-btn" data-weight="420">420 kg (Over)</button>
+            </div>
+          </div>
+
+          <div class="sensor-control">
+            <div class="sensor-top">
+              <label>Door Obstacle IR Sensor</label>
+              <span class="badge badge-ok" id="obstacle-badge">Clear</span>
+            </div>
+            <button type="button" class="btn btn-outline full-width" id="btn-obstacle">Trigger Obstacle</button>
+          </div>
+
+          <div class="sensor-control">
+            <div class="sensor-top">
+              <label for="latency-slider">IR Sensor Latency (0.0 – 2.0 s)</label>
+              <span class="badge badge-violet mono" id="latency-value">0.0 s</span>
+            </div>
+            <input type="range" id="latency-slider" min="0" max="2.0" step="0.1" value="0" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. PRIORITY 4: SENSE -> COMPUTE -> ACT -> FEEDBACK (CPS Processing Pipeline) -->
+      <section class="panel-card pipeline-section" aria-label="AI and CPS Pipeline">
+        <div class="card-head">
+          <div class="card-head-text">
+            <h2>4. Sense → Compute → Act → Feedback</h2>
+            <span class="panel-note" id="ai-prediction-text">Idle at Floor 1 · Awaiting call</span>
+          </div>
+          <span class="badge badge-violet">SCAN</span>
+        </div>
+
+        <div class="cps-loop-vertical">
+          <div class="loop-card">
+            <div class="loop-card-top">
+              <span class="loop-tag">1. SENSE (A/D)</span>
+              <span class="loop-sub">Digital encoder &amp; load cell</span>
+            </div>
+            <div class="loop-val mono" id="sense-readout">y_ADC = 0.00 m · Weight = 0 kg · IR Clear</div>
+          </div>
+
+          <div class="loop-arrow-down" aria-hidden="true">↓</div>
+
+          <div class="loop-card">
+            <div class="loop-card-top">
+              <span class="loop-tag">2. COMPUTE (SCAN)</span>
+              <span class="loop-sub">Deterministic scheduler &amp; guards</span>
+            </div>
+            <div class="loop-val mono" id="compute-readout">Target: None · Direction: Stationary (0)</div>
+          </div>
+
+          <div class="loop-arrow-down" aria-hidden="true">↓</div>
+
+          <div class="loop-card">
+            <div class="loop-card-top">
+              <span class="loop-tag">3. ACT (ODEs)</span>
+              <span class="loop-sub">Continuous plant integration</span>
+            </div>
+            <div class="loop-val mono" id="act-readout">ẏ = 0.0 m/s · ḋ = 0.0 /s · ẋ = 0.0 /s</div>
+          </div>
+
+          <div class="loop-arrow-down" aria-hidden="true">↓</div>
+
+          <div class="loop-card">
+            <div class="loop-card-top">
+              <span class="loop-tag">4. FEEDBACK</span>
+              <span class="loop-sub">Closed-loop state &amp; alarms</span>
+            </div>
+            <div class="loop-val mono" id="feedback-readout">Waiting w(t) = 0 · Normal operation</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. PRIORITY 5: LIVE TELEMETRY & EXECUTION TRACE (Persistent Tabs) -->
+      <section class="panel-card telemetry-hub" id="telemetry-hub" aria-label="Live Telemetry and Execution Trace">
+        <div class="card-head telemetry-hub-head">
+          <div class="card-title-group">
+            <h2>5. Live Telemetry &amp; Trace</h2>
+            <span class="badge badge-violet">10 Hz</span>
+          </div>
+          <div class="view-tabs" id="telemetry-tabs" role="tablist" aria-label="Telemetry view filter">
+            <button type="button" class="chip-btn active" data-view="all" role="tab" aria-selected="true">All</button>
+            <button type="button" class="chip-btn" data-view="charts" role="tab" aria-selected="false">Charts</button>
+            <button type="button" class="chip-btn" data-view="trace" role="tab" aria-selected="false">Trace</button>
+          </div>
+        </div>
+
+        <div class="charts-stack" id="charts-panel">
+          <div class="chart-box">
+            <div class="chart-title">Cabin Position y(t) [0 – 12 m]</div>
+            <canvas id="chart-position"></canvas>
+          </div>
+          <div class="chart-box">
+            <div class="chart-title">Door d(t) [0–1], Timer x(t)/3, &amp; Waiting w(t) [0/1]</div>
+            <canvas id="chart-door"></canvas>
+          </div>
+          <div class="chart-box">
+            <div class="chart-title">Cabin Weight w<sub>kg</sub>(t) &amp; Overload Thresholds (380 / 400 kg)</div>
+            <canvas id="chart-weight"></canvas>
+          </div>
+        </div>
+
+        <div class="trace-view" id="trace-panel">
+          <div class="trace-title">Execution Trace (Discrete Transitions)</div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>t (s)</th>
+                  <th>Transition</th>
+                  <th>Guard / Event</th>
+                  <th>y</th>
+                  <th>d</th>
+                </tr>
+              </thead>
+              <tbody id="trace-body">
+                <tr><td colspan="5" class="empty-row">No transitions yet — request a floor.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- STICKY BOTTOM MAIN CONTROLS -->
+      <section class="panel-card controls-section" aria-label="Main Controls">
+        <div class="main-controls-grid">
+          <button type="button" class="btn btn-estop" id="btn-estop">
+            <span class="estop-dot"></span>
+            EMERGENCY STOP
+          </button>
+
+          <button type="button" class="btn btn-recover" id="btn-ereset" disabled title="Available when Emergency Stop is active">
+            Clear Emergency
+          </button>
+
+          <button type="button" class="btn btn-electric" id="btn-pause">Pause</button>
+
+          <button type="button" class="btn btn-reset" id="btn-reset-sim" title="Reset full simulation to t=0 at Floor 1">
+            Reset Simulation
+          </button>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- FORMAL 5-TUPLE & NONDETERMINISM MODAL -->
+  <div class="modal-backdrop hidden" id="formal-modal" role="dialog" aria-modal="true" aria-labelledby="formal-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="formal-modal-title">Formal Hybrid Automaton &amp; Determinism Model</h2>
+        <button type="button" class="btn btn-outline" id="btn-close-modal">Close</button>
+      </div>
+      <div class="modal-body" id="formal-content">Loading formal specification…</div>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=8"></script>
+</body>
+</html>

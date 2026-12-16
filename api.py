@@ -29,13 +29,17 @@ class SimulationManager:
     def __init__(self) -> None:
         self.elevator = ElevatorCPS()
         self.clients: set[WebSocket] = set()
-        self.paused: bool = False
+        self.paused: bool = True
+        self.auto_paused: bool = True
+        self.cycle_active: bool = False
         self.speed: float = 1.0
         self._lock = asyncio.Lock()
 
     def build_payload(self) -> dict[str, Any]:
         snap = self.elevator.get_snapshot()
         snap["paused"] = self.paused
+        snap["auto_paused"] = self.auto_paused
+        snap["cycle_active"] = self.cycle_active
         snap["speed"] = self.speed
         return snap
 
@@ -59,6 +63,11 @@ class SimulationManager:
             async with self._lock:
                 if not self.paused and self.clients:
                     self.elevator.step()
+                    snap = self.elevator.get_snapshot()
+                    if self.cycle_active and snap["state"] == "IDLE" and not snap["pending_calls"]:
+                        self.paused = True
+                        self.auto_paused = True
+                        self.cycle_active = False
                     await self.broadcast()
 
     async def handle_command(self, data: dict[str, Any]) -> None:
@@ -68,6 +77,10 @@ class SimulationManager:
                 floor = int(data.get("floor", 1))
                 source = str(data.get("source", "cabin"))
                 self.elevator.call_floor(floor, source=source)
+                self.cycle_active = True
+                if self.auto_paused:
+                    self.paused = False
+                    self.auto_paused = False
             elif action == "set_weight":
                 self.elevator.set_weight(float(data.get("kg", 0.0)))
             elif action == "set_obstacle":
@@ -81,18 +94,23 @@ class SimulationManager:
                 self.elevator.emergency_reset()
                 self.elevator.apply_immediate_commands()
             elif action == "toggle_pause":
-                self.paused = not self.paused
+                if not self.auto_paused:
+                    self.paused = not self.paused
             elif action == "set_mode":
                 mode = str(data.get("mode", "realtime"))
                 self.paused = mode == "manual"
+                self.auto_paused = False
             elif action == "step_once":
                 self.paused = True
+                self.auto_paused = False
                 self.elevator.step()
             elif action == "set_speed":
                 speed = float(data.get("speed", 1.0))
                 self.speed = max(0.5, min(5.0, speed))
             elif action == "reset_sim":
-                self.paused = False
+                self.paused = True
+                self.auto_paused = True
+                self.cycle_active = False
                 self.speed = 1.0
                 self.elevator.reset_simulation()
 

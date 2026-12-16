@@ -5,7 +5,7 @@
 (() => {
   const NUM_FLOORS = 5;
   const FLOOR_HEIGHT = 3.0;
-  const MAX_CHART_POINTS = 150;
+  const MAX_CHART_POINTS = 900;
 
   let ws = null;
   let latestSnapshot = null;
@@ -724,7 +724,7 @@
     plugins: {
       legend: {
         display: true,
-        labels: { boxWidth: 10, boxHeight: 6, padding: 8, font: { size: 11, weight: "600" }, color: "#334155" },
+        labels: { boxWidth: 13, boxHeight: 8, padding: 16, font: { size: 12, weight: "600" }, color: "#334155" },
       },
     },
     scales: {
@@ -733,67 +733,64 @@
     },
   };
 
-  const chartPosition = new Chart(document.getElementById("chart-position"), {
-    type: "line",
-    data: {
-      labels: [],
-      datasets: [
-        {
-          label: "y(t) [m]",
-          data: [],
-          borderColor: "#2563eb",
-          backgroundColor: "rgba(37, 99, 235, 0.14)",
-          fill: true,
-          borderWidth: 2.2,
-          pointRadius: 0,
-        },
-      ],
-    },
-    options: {
-      ...commonChartOptions,
-      scales: { ...commonChartOptions.scales, y: { min: 0, max: 12.5, ticks: { stepSize: 3, font: { size: 10 }, color: "#64748b" } } },
-    },
-  });
+  const chartScroll = document.getElementById("chart-scroll");
+  const chartPlot = document.getElementById("chart-plot");
+  const chartFollowState = document.getElementById("chart-follow-state");
+  const chartLatestButton = document.getElementById("chart-latest");
+  const chartPointWidth = 5;
+  const chartYAxisWidth = 48;
+  const isChartRunning = (snap) => !!snap.cycle_active && !snap.paused;
+  let chartWasRunning = false;
+
+  function isChartAtLatest() {
+    return chartScroll.scrollLeft + chartScroll.clientWidth >= chartScroll.scrollWidth - 28;
+  }
+
+  function updateChartLatestButton() {
+    chartLatestButton.classList.toggle("hidden", isChartAtLatest());
+  }
 
   const chartDoor = new Chart(document.getElementById("chart-door"), {
     type: "line",
     data: {
       labels: [],
       datasets: [
-        { label: "d(t) Door", data: [], borderColor: "#2563eb", borderWidth: 2, pointRadius: 0 },
-        { label: "x(t) Timer/3", data: [], borderColor: "#7c3aed", borderWidth: 1.8, pointRadius: 0 },
-        { label: "w(t) Waiting", data: [], borderColor: "#10b981", borderWidth: 1.8, stepped: true, pointRadius: 0 },
+        { label: "Door d(t)", data: [], borderColor: "#38bdf8", borderWidth: 2.6, pointRadius: 0, tension: 0.18 },
+        { label: "Dwell timer x(t) / 3", data: [], borderColor: "#a78bfa", borderWidth: 2.4, borderDash: [7, 4], pointRadius: 0, tension: 0.18 },
+        { label: "Waiting calls w(t)", data: [], borderColor: "#34d399", borderWidth: 2.3, stepped: true, pointRadius: 0 },
       ],
     },
     options: {
       ...commonChartOptions,
-      scales: { ...commonChartOptions.scales, y: { min: 0, max: 1.3, ticks: { font: { size: 10 }, color: "#64748b" } } },
-    },
-  });
-
-  const chartWeight = new Chart(document.getElementById("chart-weight"), {
-    type: "line",
-    data: {
-      labels: [],
-      datasets: [
-        { label: "Weight (kg)", data: [], borderColor: "#0f172a", borderWidth: 2, pointRadius: 0 },
-        { label: "Trip 400 kg", data: [], borderColor: "#ef4444", borderDash: [5, 4], borderWidth: 1.3, pointRadius: 0 },
-        { label: "Clear 380 kg", data: [], borderColor: "#10b981", borderDash: [5, 4], borderWidth: 1.3, pointRadius: 0 },
-      ],
-    },
-    options: {
-      ...commonChartOptions,
-      scales: { ...commonChartOptions.scales, y: { min: 0, max: 520, ticks: { font: { size: 10 }, color: "#64748b" } } },
+      plugins: { ...commonChartOptions.plugins, legend: { display: false } },
+      interaction: { mode: "index", intersect: false },
+      scales: {
+        ...commonChartOptions.scales,
+        x: {
+          ...commonChartOptions.scales.x,
+          title: { display: true, text: "Simulation time (s)", color: "#94a3b8", font: { size: 11, weight: "600" } },
+          ticks: { ...commonChartOptions.scales.x.ticks, maxTicksLimit: 12, autoSkip: true },
+        },
+        y: {
+          min: 0,
+          max: 1.25,
+          ticks: { display: false, stepSize: 0.25 },
+          afterFit: (scale) => { scale.width = 2; },
+        },
+      },
     },
   });
 
   function clearCharts() {
     lastChartTime = -1;
-    [chartPosition, chartDoor, chartWeight].forEach((c) => {
-      c.data.labels = [];
-      c.data.datasets.forEach((d) => (d.data = []));
-      c.update("none");
-    });
+    chartDoor.data.labels = [];
+    chartDoor.data.datasets.forEach((d) => (d.data = []));
+    chartScroll.scrollLeft = 0;
+    chartPlot.style.width = `${Math.max(chartScroll.clientWidth, 1)}px`;
+    chartWasRunning = false;
+    chartDoor.update("none");
+    setChartFollowState("Waiting for a floor call");
+    updateChartLatestButton();
   }
 
   function pushCharts(snap) {
@@ -803,28 +800,68 @@
     if (snap.t === lastChartTime) return;
     lastChartTime = snap.t;
 
+    const wasAtRightEdge = isChartAtLatest();
     const label = `${snap.t.toFixed(1)}s`;
-    chartPosition.data.labels.push(label);
-    chartPosition.data.datasets[0].data.push(snap.y);
-
     chartDoor.data.labels.push(label);
     chartDoor.data.datasets[0].data.push(snap.d);
-    chartDoor.data.datasets[1].data.push(Math.min(1.2, snap.x / 3.0));
+    chartDoor.data.datasets[1].data.push(Math.min(1.25, snap.x / 3.0));
     chartDoor.data.datasets[2].data.push(snap.w);
 
-    chartWeight.data.labels.push(label);
-    chartWeight.data.datasets[0].data.push(snap.weight_kg);
-    chartWeight.data.datasets[1].data.push(400);
-    chartWeight.data.datasets[2].data.push(380);
+    if (chartDoor.data.labels.length > MAX_CHART_POINTS) {
+      chartDoor.data.labels.shift();
+      chartDoor.data.datasets.forEach((d) => d.data.shift());
+    }
 
-    [chartPosition, chartDoor, chartWeight].forEach((c) => {
-      if (c.data.labels.length > MAX_CHART_POINTS) {
-        c.data.labels.shift();
-        c.data.datasets.forEach((d) => d.data.shift());
-      }
-      c.update("none");
-    });
+    const graphWidth = Math.max(chartScroll.clientWidth, chartDoor.data.labels.length * chartPointWidth + chartYAxisWidth);
+    chartPlot.style.width = `${graphWidth}px`;
+    chartDoor.update("none");
+
+    const running = isChartRunning(snap);
+    const runJustStarted = running && !chartWasRunning;
+    chartWasRunning = running;
+    if (runJustStarted || (wasAtRightEdge && (running || snap.auto_paused))) {
+      requestAnimationFrame(() => {
+        chartScroll.scrollLeft = chartScroll.scrollWidth;
+        updateChartLatestButton();
+      });
+      if (running) setChartFollowState("Following the elevator run");
+    } else if (running) {
+      setChartFollowState("History view · scroll to latest");
+    } else if (snap.auto_paused && snap.t > 0) {
+      setChartFollowState("Run complete · scroll through history");
+    } else if (snap.auto_paused) {
+      setChartFollowState("Waiting for a floor call");
+    } else {
+      setChartFollowState("Paused with cabin · scroll through history");
+    }
+    updateChartLatestButton();
   }
+
+  function setChartFollowState(message) {
+    if (chartFollowState.textContent !== message) chartFollowState.textContent = message;
+  }
+
+  chartScroll.addEventListener("scroll", () => {
+    if (!latestSnapshot) return;
+    const atRightEdge = isChartAtLatest();
+    updateChartLatestButton();
+    if (isChartRunning(latestSnapshot) && atRightEdge) {
+      setChartFollowState("Following the elevator run");
+    } else if (isChartRunning(latestSnapshot)) {
+      setChartFollowState("History view · scroll to latest");
+    } else if (latestSnapshot.auto_paused && latestSnapshot.t > 0) {
+      setChartFollowState("Run complete · scroll through history");
+    } else if (latestSnapshot.auto_paused) {
+      setChartFollowState("Waiting for a floor call");
+    } else {
+      setChartFollowState("Paused with cabin · scroll through history");
+    }
+  }, { passive: true });
+
+  chartLatestButton.addEventListener("click", () => {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    chartScroll.scrollTo({ left: chartScroll.scrollWidth, behavior: reducedMotion ? "auto" : "smooth" });
+  });
 
   // ---------------------------------------------------------------------------
   // UI Rendering from Authoritative Python Snapshot
@@ -947,8 +984,11 @@
     eResetBtn.disabled = !isEmergency;
     eResetBtn.classList.toggle("ready", isEmergency);
 
-    document.getElementById("btn-pause").textContent = snap.paused ? "Resume" : "Pause";
-    document.getElementById("mode-select").value = snap.paused ? "manual" : "realtime";
+    const pauseButton = document.getElementById("btn-pause");
+    pauseButton.textContent = snap.auto_paused ? "Waiting for call" : snap.paused ? "Resume" : "Pause";
+    pauseButton.disabled = !!snap.auto_paused;
+    pauseButton.title = snap.auto_paused ? "Select a floor to start the next run" : "Pause or resume the simulation";
+    document.getElementById("mode-select").value = snap.paused && !snap.auto_paused ? "manual" : "realtime";
     document.getElementById("speed-select").value = String(snap.speed);
 
     // AI Monitoring & CPS Loop Readout (100% real simulation values, full readable text)
@@ -1211,7 +1251,8 @@
 
     if (view === "all" || view === "charts") {
       requestAnimationFrame(() => {
-        [chartPosition, chartDoor, chartWeight].forEach((c) => c.resize());
+        chartPlot.style.width = `${Math.max(chartScroll.clientWidth, chartDoor.data.labels.length * chartPointWidth + chartYAxisWidth)}px`;
+        chartDoor.resize();
       });
     }
   }
@@ -1307,21 +1348,23 @@
     floorSpriteUpdaters.forEach((draw) => draw(isDark));
 
     // Sync Chart.js colors
-    const tickColor = isDark ? "#94a3b8" : "#64748b";
+    const tickColor = isDark ? "#94a3b8" : "#52657a";
     const gridColor = isDark ? "rgba(148, 163, 184, 0.12)" : "#e2e8f0";
     const xGridColor = isDark ? "rgba(148, 163, 184, 0.08)" : "#f1f5f9";
     const legendColor = isDark ? "#cbd5e1" : "#334155";
 
-    chartWeight.data.datasets[0].borderColor = isDark ? "#e2e8f0" : "#0f172a";
-
-    [chartPosition, chartDoor, chartWeight].forEach((c) => {
-      c.options.plugins.legend.labels.color = legendColor;
-      c.options.scales.x.ticks.color = tickColor;
-      c.options.scales.x.grid.color = xGridColor;
-      c.options.scales.y.ticks.color = tickColor;
-      c.options.scales.y.grid.color = gridColor;
-      c.update("none");
-    });
+    chartDoor.data.datasets[0].borderColor = isDark ? "#38bdf8" : "#0369a1";
+    chartDoor.data.datasets[1].borderColor = isDark ? "#a78bfa" : "#6d28d9";
+    chartDoor.data.datasets[2].borderColor = isDark ? "#34d399" : "#047857";
+    document.documentElement.style.setProperty("--chart-door", isDark ? "#38bdf8" : "#0369a1");
+    document.documentElement.style.setProperty("--chart-dwell", isDark ? "#a78bfa" : "#6d28d9");
+    document.documentElement.style.setProperty("--chart-waiting", isDark ? "#34d399" : "#047857");
+    chartDoor.options.plugins.legend.labels.color = legendColor;
+    chartDoor.options.scales.x.ticks.color = tickColor;
+    chartDoor.options.scales.x.grid.color = xGridColor;
+    chartDoor.options.scales.y.ticks.color = tickColor;
+    chartDoor.options.scales.y.grid.color = gridColor;
+    chartDoor.update("none");
   }
 
   const savedTheme = (() => {

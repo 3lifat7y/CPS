@@ -1803,3 +1803,123 @@ input[type="range"]:focus-visible, #btn-obstacle:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* One large, browsable telemetry plot for the door, dwell timer, and calls. */
+.chart-box-primary {
+  height: clamp(340px, 44vh, 470px);
+  min-height: 340px;
+  padding: 16px 18px 12px;
+}
+.chart-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.chart-title { font-size: .9rem; margin-bottom: 0; }
+.chart-latest-btn {
+  flex: 0 0 auto;
+  min-width: 72px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--slate-700);
+  font: 600 .78rem var(--font-sans);
+  cursor: pointer;
+}
+.chart-latest-btn:hover { border-color: var(--electric-500); color: var(--electric-700); }
+.chart-latest-btn:focus-visible { outline: 3px solid var(--electric-500); outline-offset: 2px; }
+.chart-legend {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  min-height: 24px;
+  margin: 0 0 8px;
+  color: var(--navy-800);
+  font-size: .78rem;
+  font-weight: 600;
+}
+.chart-legend > span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.chart-legend-swatch { width: 14px; height: 0; border-top: 3px solid; border-radius: 2px; }
+.chart-legend-swatch.door { border-color: var(--chart-door, #38bdf8); }
+.chart-legend-swatch.dwell { border-color: var(--chart-dwell, #a78bfa); border-top-style: dashed; }
+.chart-legend-swatch.waiting { border-color: var(--chart-waiting, #34d399); }
+.chart-follow-state {
+  align-self: center;
+  color: #52657a;
+  font-size: .76rem;
+  line-height: 1.35;
+  text-align: right;
+}
+.chart-scroll {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  scrollbar-width: auto;
+  scrollbar-color: #60758b #dce5ed;
+  border-radius: 6px;
+}
+.chart-scroll:focus-visible {
+  outline: 3px solid #0284c7;
+  outline-offset: 2px;
+}
+.chart-plot {
+  position: relative;
+  width: 100%;
+  min-width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+}
+.chart-y-axis {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: 0 0 48px;
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 8px 48px 0;
+  background: linear-gradient(90deg, var(--surface) 85%, color-mix(in srgb, var(--surface) 92%, transparent));
+  border-right: 1px solid var(--border);
+  color: var(--slate-500);
+  text-align: right;
+  font-size: .72rem;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.chart-canvas-wrap {
+  position: relative;
+  flex: 1 0 0;
+  min-width: 0;
+  height: 100%;
+}
+.chart-canvas-wrap canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+[data-theme="dark"] .chart-follow-state { color: #afc0cf; }
+[data-theme="dark"] .chart-scroll { scrollbar-color: #455c72 #142333; }
+[data-theme="dark"] .chart-latest-btn { background: #182738; border-color: #3a5065; color: #d4e0ea; }
+[data-theme="dark"] .chart-latest-btn:hover { border-color: #38bdf8; color: #7dd3fc; }
+[data-theme="dark"] .chart-y-axis {
+  background: linear-gradient(90deg, #0d1824 85%, rgba(13, 24, 36, .92));
+  border-right-color: rgba(148, 163, 184, .15);
+  color: #b3c2d0;
+}
+@media (max-width: 640px) {
+  .chart-box-primary {
+    height: clamp(300px, 42vh, 380px);
+    min-height: 300px;
+    padding: 12px 10px 10px;
+  }
+  .chart-title { font-size: .82rem; }
+  .chart-follow-state { max-width: 42%; font-size: .7rem; }
+  .chart-y-axis { flex-basis: 48px; width: 48px; padding-right: 6px; font-size: .66rem; }
+}

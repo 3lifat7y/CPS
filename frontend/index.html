@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Smart Elevator — Hybrid Automaton Dashboard</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Cpath d='M16 5l6 7H10l6-7zm0 22l-6-7h12l-6 7z' fill='%233b82f6'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=11" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/controls/OrbitControls.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
@@ -263,7 +263,7 @@
         <div class="card-head telemetry-hub-head">
           <div class="card-title-group">
             <h2>5. Live Telemetry &amp; Trace</h2>
-            <span class="badge badge-violet">10 Hz</span>
+          <span class="chart-follow-state" id="chart-follow-state" role="status" aria-live="polite">Waiting for a floor call</span>
           </div>
           <div class="view-tabs" id="telemetry-tabs" role="tablist" aria-label="Telemetry view filter">
             <button type="button" class="chip-btn active" data-view="all" role="tab" aria-selected="true">All</button>
@@ -273,17 +273,26 @@
         </div>
 
         <div class="charts-stack" id="charts-panel">
-          <div class="chart-box">
-            <div class="chart-title">Cabin Position y(t) [0 – 12 m]</div>
-            <canvas id="chart-position"></canvas>
-          </div>
-          <div class="chart-box">
-            <div class="chart-title">Door d(t) [0–1], Timer x(t)/3, &amp; Waiting w(t) [0/1]</div>
-            <canvas id="chart-door"></canvas>
-          </div>
-          <div class="chart-box">
-            <div class="chart-title">Cabin Weight w<sub>kg</sub>(t) &amp; Overload Thresholds (380 / 400 kg)</div>
-            <canvas id="chart-weight"></canvas>
+          <div class="chart-box chart-box-primary">
+            <div class="chart-title-row">
+              <div class="chart-title">Door state, dwell timer and waiting calls</div>
+              <button type="button" class="chart-latest-btn hidden" id="chart-latest" aria-label="Go to latest chart data">Latest</button>
+            </div>
+            <div class="chart-legend" aria-label="Chart series">
+              <span><i class="chart-legend-swatch door" aria-hidden="true"></i>Door d(t)</span>
+              <span><i class="chart-legend-swatch dwell" aria-hidden="true"></i>Dwell timer x(t) / 3</span>
+              <span><i class="chart-legend-swatch waiting" aria-hidden="true"></i>Waiting calls w(t)</span>
+            </div>
+            <div class="chart-scroll" id="chart-scroll" role="region" tabindex="0" aria-label="Door, dwell timer and waiting calls chart. Fixed vertical scale from 0 to 1.25. Scroll horizontally to review time history.">
+              <div class="chart-plot" id="chart-plot">
+                <div class="chart-y-axis" aria-hidden="true">
+                  <span>1.25</span><span>1.00</span><span>0.75</span><span>0.50</span><span>0.25</span><span>0</span>
+                </div>
+                <div class="chart-canvas-wrap">
+                  <canvas id="chart-door" aria-label="Live chart of door state, dwell timer and waiting calls over simulation time"></canvas>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -341,6 +350,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=8"></script>
+  <script src="/static/app.js?v=11"></script>
 </body>
 </html>
